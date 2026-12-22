@@ -2,45 +2,58 @@ package com.local.truevibe
 
 import android.content.ComponentName
 import android.content.Context
+import android.content.Intent
 import android.graphics.drawable.Icon
 import android.media.AudioManager
 import android.service.quicksettings.Tile
 import android.service.quicksettings.TileService
+import androidx.core.content.ContextCompat
 
 /**
  * Zero-battery Quick Settings tile ("Vibrate") that toggles directly between
- * RINGER_MODE_VIBRATE and RINGER_MODE_NORMAL using AudioManager as the sole
- * source of truth.
+ * RINGER_MODE_VIBRATE and RINGER_MODE_NORMAL in place without collapsing the shade.
+ *
+ * Delegates the setRingerMode() call to the ephemeral [RingerToggleService] so Android 17's
+ * Background Audio Hardening allows the change while keeping the shade open.
  */
 class VibrateTileService : TileService() {
 
     override fun onStartListening() {
         super.onStartListening()
-        syncTile()
+        syncTile(currentMode())
     }
 
     override fun onTileAdded() {
         super.onTileAdded()
-        syncTile()
+        syncTile(currentMode())
     }
 
     override fun onClick() {
         super.onClick()
-        val audioManager = getSystemService(AudioManager::class.java) ?: return
-        val nextMode = RingerMath.nextMode(audioManager.ringerMode)
-        try {
-            audioManager.ringerMode = nextMode
-        } catch (_: SecurityException) {
-            // Device is likely in Do Not Disturb / Silent without policy access.
+        val mode = currentMode()
+        val nextMode = RingerMath.nextMode(mode)
+
+        // Optimistically update the tile right away so feedback feels instant.
+        syncTile(nextMode)
+
+        val intent = Intent(this, RingerToggleService::class.java).apply {
+            putExtra(RingerToggleService.EXTRA_TARGET_MODE, nextMode)
         }
-        syncTile()
+        try {
+            ContextCompat.startForegroundService(this, intent)
+        } catch (_: Throwable) {
+            // Re-sync actual system state if service launch was refused.
+            syncTile(currentMode())
+        }
     }
 
-    private fun syncTile() {
-        val tile = qsTile ?: return
-        val audioManager = getSystemService(AudioManager::class.java) ?: return
-        val mode = audioManager.ringerMode
+    private fun currentMode(): Int {
+        val audioManager = getSystemService(AudioManager::class.java) ?: return RingerMath.MODE_NORMAL
+        return audioManager.ringerMode
+    }
 
+    private fun syncTile(mode: Int) {
+        val tile = qsTile ?: return
         tile.label = getString(R.string.tile_label)
         tile.icon = Icon.createWithResource(this, R.drawable.ic_vibrate_tile)
         when {

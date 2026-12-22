@@ -32,11 +32,13 @@ import com.google.android.material.snackbar.Snackbar
 class SettingsActivity : AppCompatActivity() {
 
     private lateinit var audioManager: AudioManager
+    private lateinit var prefs: VibePrefs
     private lateinit var rootScroll: View
     private lateinit var masterToggleCard: MaterialCardView
     private lateinit var masterToggleLabel: TextView
     private lateinit var masterToggleSubtitle: TextView
     private lateinit var masterSwitch: MaterialSwitch
+    private lateinit var muteMediaSwitch: MaterialSwitch
     private lateinit var hideIconSwitch: MaterialSwitch
 
     private val ringerModeReceiver = object : BroadcastReceiver() {
@@ -53,6 +55,7 @@ class SettingsActivity : AppCompatActivity() {
         setContentView(R.layout.activity_settings)
 
         audioManager = getSystemService(AudioManager::class.java)
+        prefs = VibePrefs(this)
         bindViews()
         applyEdgeToEdgeInsets()
         setupListeners()
@@ -90,6 +93,7 @@ class SettingsActivity : AppCompatActivity() {
         masterToggleLabel = findViewById(R.id.masterToggleLabel)
         masterToggleSubtitle = findViewById(R.id.masterToggleSubtitle)
         masterSwitch = findViewById(R.id.masterSwitch)
+        muteMediaSwitch = findViewById(R.id.muteMediaSwitch)
         hideIconSwitch = findViewById(R.id.hideIconSwitch)
     }
 
@@ -118,7 +122,7 @@ class SettingsActivity : AppCompatActivity() {
         masterToggleCard.setOnClickListener {
             val nextMode = RingerMath.nextMode(audioManager.ringerMode)
             try {
-                audioManager.ringerMode = nextMode
+                RingerController.applyMode(this, nextMode)
                 VibrateTileService.requestUpdate(this)
             } catch (_: SecurityException) {
                 Snackbar.make(rootScroll, R.string.dnd_blocked_message, Snackbar.LENGTH_SHORT)
@@ -133,6 +137,15 @@ class SettingsActivity : AppCompatActivity() {
 
         findViewById<View>(R.id.soundSettingsRow).setOnClickListener {
             openSoundSettings()
+        }
+
+        findViewById<View>(R.id.muteMediaRow).setOnClickListener {
+            val next = !prefs.muteMediaWithVibrate
+            prefs.muteMediaWithVibrate = next
+            if (!next) {
+                prefs.clearSavedMediaVolume()
+            }
+            muteMediaSwitch.isChecked = next
         }
 
         findViewById<View>(R.id.hideIconRow).setOnClickListener {
@@ -185,6 +198,7 @@ class SettingsActivity : AppCompatActivity() {
         masterToggleLabel.setTextColor(titleColor)
         masterToggleSubtitle.setTextColor(subtitleColor)
 
+        muteMediaSwitch.isChecked = prefs.muteMediaWithVibrate
         hideIconSwitch.isChecked = isLauncherIconHidden()
     }
 

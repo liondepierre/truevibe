@@ -1,13 +1,15 @@
 package com.local.truevibe
 
 /**
- * Pure Kotlin helper for ringer-mode toggling matching Android's
- * AudioManager.RINGER_MODE_* integer constants.
+ * Pure Kotlin helper for ringer-mode toggling and optional media-volume muting/restoring.
+ * Constants match Android's AudioManager.RINGER_MODE_* integers.
  */
 object RingerMath {
     const val MODE_SILENT = 0
     const val MODE_VIBRATE = 1
     const val MODE_NORMAL = 2
+
+    const val NO_SAVED_VOLUME = -1
 
     /**
      * Toggles between Vibrate and Normal (Ring).
@@ -25,4 +27,20 @@ object RingerMath {
     fun isVibrate(mode: Int): Boolean = mode == MODE_VIBRATE
 
     fun isSilent(mode: Int): Boolean = mode == MODE_SILENT
+
+    /**
+     * Returns the media volume index to store before muting, or null if already 0.
+     */
+    fun volumeToSaveBeforeMute(currentVolume: Int): Int? {
+        return if (currentVolume > 0) currentVolume else null
+    }
+
+    /**
+     * Returns the media volume index to restore when returning to Normal (Ring),
+     * or null when nothing should be changed (no saved value or user already raised volume).
+     */
+    fun volumeToRestore(currentVolume: Int, savedVolume: Int, maxVolume: Int): Int? {
+        if (savedVolume <= 0 || currentVolume > 0 || maxVolume <= 0) return null
+        return savedVolume.coerceIn(0, maxVolume)
+    }
 }

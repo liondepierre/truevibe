@@ -21,9 +21,12 @@
     <string name="sound_settings_title">Sound &amp; vibration</string>
     <string name="sound_settings_summary">Open system ring volume and haptics</string>
 
+    <string name="mute_media_title">Also mute media volume</string>
+    <string name="mute_media_summary">Set media to 0% on Vibrate and restore on Ring</string>
+
     <string name="hide_icon_title">Hide app icon from launcher</string>
-    <string name="hide_icon_summary">Settings remain accessible by long-pressing the Quick Settings tile</string>
+    <string name="hide_icon_summary">Long-press the Quick Settings tile for settings. Android may still show an App Info placeholder on Pixel Launcher.</string>
 
     <string name="dnd_blocked_message">Turn off Do Not Disturb or Silent mode first</string>
-    <string name="privacy_footer">Zero permissions • Zero background work • No tracking</string>
+    <string name="privacy_footer">No network • No tracking • No background running</string>
 </resources>

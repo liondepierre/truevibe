@@ -38,4 +38,24 @@ class RingerMathTest {
         assertFalse(RingerMath.isSilent(RingerMath.MODE_VIBRATE))
         assertFalse(RingerMath.isSilent(RingerMath.MODE_NORMAL))
     }
+
+    @Test
+    fun volumeToSaveOnlySavesPositiveValues() {
+        assertEquals(null, RingerMath.volumeToSaveBeforeMute(0))
+        assertEquals(null, RingerMath.volumeToSaveBeforeMute(-1))
+        assertEquals(12, RingerMath.volumeToSaveBeforeMute(12))
+    }
+
+    @Test
+    fun volumeToRestoreRespectsSavedAndManualAdjustments() {
+        // Normal restore when still muted at 0
+        assertEquals(12, RingerMath.volumeToRestore(currentVolume = 0, savedVolume = 12, maxVolume = 25))
+        // Clamp if saved exceeds max
+        assertEquals(25, RingerMath.volumeToRestore(currentVolume = 0, savedVolume = 30, maxVolume = 25))
+        // Do not overwrite if user manually raised volume
+        assertEquals(null, RingerMath.volumeToRestore(currentVolume = 8, savedVolume = 12, maxVolume = 25))
+        // Do not restore if nothing was saved
+        assertEquals(null, RingerMath.volumeToRestore(currentVolume = 0, savedVolume = -1, maxVolume = 25))
+        assertEquals(null, RingerMath.volumeToRestore(currentVolume = 0, savedVolume = 0, maxVolume = 25))
+    }
 }
