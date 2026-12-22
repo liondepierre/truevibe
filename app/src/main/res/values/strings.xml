@@ -1,0 +1,29 @@
+<resources>
+    <string name="app_name">TrueVibe</string>
+    <string name="tile_label">Vibrate</string>
+    <string name="header_subtitle">Quick Settings ringer toggle</string>
+
+    <string name="tile_subtitle_vibrate">On</string>
+    <string name="tile_subtitle_ring">Ring</string>
+    <string name="tile_subtitle_silent">Silent</string>
+
+    <string name="master_toggle_label">Vibrate mode</string>
+    <string name="status_vibrate">On • Ringtone muted</string>
+    <string name="status_ring">Off • Normal ring</string>
+    <string name="status_silent">Silent • Turn off DND/Silent to toggle</string>
+
+    <string name="add_tile_title">Add Quick Settings tile</string>
+    <string name="add_tile_summary">Place Vibrate in Quick Settings</string>
+    <string name="add_tile_added">Vibrate tile added to Quick Settings</string>
+    <string name="add_tile_already_added">Vibrate tile is already in Quick Settings</string>
+    <string name="add_tile_not_added">Tile was not added</string>
+
+    <string name="sound_settings_title">Sound &amp; vibration</string>
+    <string name="sound_settings_summary">Open system ring volume and haptics</string>
+
+    <string name="hide_icon_title">Hide app icon from launcher</string>
+    <string name="hide_icon_summary">Settings remain accessible by long-pressing the Quick Settings tile</string>
+
+    <string name="dnd_blocked_message">Turn off Do Not Disturb or Silent mode first</string>
+    <string name="privacy_footer">Zero permissions • Zero background work • No tracking</string>
+</resources>
