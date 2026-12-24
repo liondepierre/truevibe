@@ -12,14 +12,23 @@ object RingerMath {
     const val NO_SAVED_VOLUME = -1
 
     /**
-     * Toggles between Vibrate and Normal (Ring).
-     * When currently Silent, attempts to return to Vibrate.
+     * Computes the next ringer mode.
+     * - When [includeSilent] is false (default): toggles Vibrate <-> Normal (Silent returns to Vibrate).
+     * - When [includeSilent] is true: cycles Normal -> Vibrate -> Silent -> Normal.
      */
-    fun nextMode(currentMode: Int): Int {
+    fun nextMode(currentMode: Int, includeSilent: Boolean = false): Int {
+        if (!includeSilent) {
+            return when (currentMode) {
+                MODE_VIBRATE -> MODE_NORMAL
+                MODE_NORMAL -> MODE_VIBRATE
+                MODE_SILENT -> MODE_VIBRATE
+                else -> MODE_VIBRATE
+            }
+        }
         return when (currentMode) {
-            MODE_VIBRATE -> MODE_NORMAL
             MODE_NORMAL -> MODE_VIBRATE
-            MODE_SILENT -> MODE_VIBRATE
+            MODE_VIBRATE -> MODE_SILENT
+            MODE_SILENT -> MODE_NORMAL
             else -> MODE_VIBRATE
         }
     }
@@ -27,6 +36,8 @@ object RingerMath {
     fun isVibrate(mode: Int): Boolean = mode == MODE_VIBRATE
 
     fun isSilent(mode: Int): Boolean = mode == MODE_SILENT
+
+    fun isMutedMode(mode: Int): Boolean = mode == MODE_VIBRATE || mode == MODE_SILENT
 
     /**
      * Returns the media volume index to store before muting, or null if already 0.

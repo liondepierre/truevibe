@@ -10,8 +10,8 @@ import android.service.quicksettings.TileService
 import androidx.core.content.ContextCompat
 
 /**
- * Zero-battery Quick Settings tile ("Vibrate") that toggles directly between
- * RINGER_MODE_VIBRATE and RINGER_MODE_NORMAL in place without collapsing the shade.
+ * Zero-battery Quick Settings tile that toggles Vibrate <-> Ring by default, or cycles
+ * Ring -> Vibrate -> Silent -> Ring with matching icons when "Include Silent mode" is enabled.
  *
  * Delegates the setRingerMode() call to the ephemeral [RingerToggleService] so Android 17's
  * Background Audio Hardening allows the change while keeping the shade open.
@@ -31,7 +31,10 @@ class VibrateTileService : TileService() {
     override fun onClick() {
         super.onClick()
         val mode = currentMode()
-        val nextMode = RingerMath.nextMode(mode)
+        val nextMode = RingerMath.nextMode(
+            currentMode = mode,
+            includeSilent = RingerController.canCycleSilent(this)
+        )
 
         // Optimistically update the tile right away so feedback feels instant.
         syncTile(nextMode)
@@ -54,20 +57,45 @@ class VibrateTileService : TileService() {
 
     private fun syncTile(mode: Int) {
         val tile = qsTile ?: return
-        tile.label = getString(R.string.tile_label)
-        tile.icon = Icon.createWithResource(this, R.drawable.ic_vibrate_tile)
-        when {
-            RingerMath.isVibrate(mode) -> {
-                tile.state = Tile.STATE_ACTIVE
-                tile.subtitle = getString(R.string.tile_subtitle_vibrate)
+        val threeWayMode = RingerController.canCycleSilent(this)
+
+        if (threeWayMode) {
+            when {
+                RingerMath.isVibrate(mode) -> {
+                    tile.label = getString(R.string.tile_label_vibrate)
+                    tile.subtitle = getString(R.string.tile_subtitle_vibrate)
+                    tile.icon = Icon.createWithResource(this, R.drawable.ic_vibrate_tile)
+                    tile.state = Tile.STATE_ACTIVE
+                }
+                RingerMath.isSilent(mode) -> {
+                    tile.label = getString(R.string.tile_label_silent)
+                    tile.subtitle = getString(R.string.tile_subtitle_silent_active)
+                    tile.icon = Icon.createWithResource(this, R.drawable.ic_silent_tile)
+                    tile.state = Tile.STATE_ACTIVE
+                }
+                else -> {
+                    tile.label = getString(R.string.tile_label_ring)
+                    tile.subtitle = getString(R.string.tile_subtitle_normal)
+                    tile.icon = Icon.createWithResource(this, R.drawable.ic_ring_tile)
+                    tile.state = Tile.STATE_INACTIVE
+                }
             }
-            RingerMath.isSilent(mode) -> {
-                tile.state = Tile.STATE_INACTIVE
-                tile.subtitle = getString(R.string.tile_subtitle_silent)
-            }
-            else -> {
-                tile.state = Tile.STATE_INACTIVE
-                tile.subtitle = getString(R.string.tile_subtitle_ring)
+        } else {
+            tile.label = getString(R.string.tile_label)
+            tile.icon = Icon.createWithResource(this, R.drawable.ic_vibrate_tile)
+            when {
+                RingerMath.isVibrate(mode) -> {
+                    tile.state = Tile.STATE_ACTIVE
+                    tile.subtitle = getString(R.string.tile_subtitle_vibrate)
+                }
+                RingerMath.isSilent(mode) -> {
+                    tile.state = Tile.STATE_INACTIVE
+                    tile.subtitle = getString(R.string.tile_subtitle_silent)
+                }
+                else -> {
+                    tile.state = Tile.STATE_INACTIVE
+                    tile.subtitle = getString(R.string.tile_subtitle_ring)
+                }
             }
         }
         tile.updateTile()

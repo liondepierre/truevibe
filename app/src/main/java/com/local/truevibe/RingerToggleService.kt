@@ -48,7 +48,10 @@ class RingerToggleService : Service() {
                 val nextMode = if (targetMode in RingerMath.MODE_SILENT..RingerMath.MODE_NORMAL) {
                     targetMode
                 } else {
-                    RingerMath.nextMode(audioManager.ringerMode)
+                    RingerMath.nextMode(
+                        currentMode = audioManager.ringerMode,
+                        includeSilent = RingerController.canCycleSilent(this)
+                    )
                 }
                 RingerController.applyMode(this, nextMode)
             }

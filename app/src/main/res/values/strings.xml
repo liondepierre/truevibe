@@ -1,16 +1,23 @@
 <resources>
     <string name="app_name">TrueVibe</string>
     <string name="tile_label">Vibrate</string>
+    <string name="tile_label_ring">Ring</string>
+    <string name="tile_label_vibrate">Vibrate</string>
+    <string name="tile_label_silent">Silent</string>
     <string name="header_subtitle">Quick Settings ringer toggle</string>
 
     <string name="tile_subtitle_vibrate">On</string>
     <string name="tile_subtitle_ring">Ring</string>
+    <string name="tile_subtitle_normal">Normal</string>
     <string name="tile_subtitle_silent">Silent</string>
+    <string name="tile_subtitle_silent_active">Muted</string>
 
     <string name="master_toggle_label">Vibrate mode</string>
-    <string name="status_vibrate">On • Ringtone muted</string>
-    <string name="status_ring">Off • Normal ring</string>
-    <string name="status_silent">Silent • Turn off DND/Silent to toggle</string>
+    <string name="master_toggle_label_cycle">Ringer mode</string>
+    <string name="status_vibrate">Vibrate • Ringtone muted</string>
+    <string name="status_ring">Normal ring</string>
+    <string name="status_silent">Silent • Enable Include Silent mode or turn off DND</string>
+    <string name="status_silent_active">Silent • No ring or vibrate</string>
 
     <string name="add_tile_title">Add Quick Settings tile</string>
     <string name="add_tile_summary">Place Vibrate in Quick Settings</string>
@@ -21,8 +28,16 @@
     <string name="sound_settings_title">Sound &amp; vibration</string>
     <string name="sound_settings_summary">Open system ring volume and haptics</string>
 
+    <string name="include_silent_title">Include Silent mode</string>
+    <string name="include_silent_summary">Cycle Ring → Vibrate → Silent with matching icons</string>
+
+    <string name="policy_dialog_title">One-time access for Silent mode</string>
+    <string name="policy_dialog_message">Android requires \"Do Not Disturb access\" solely to switch into and out of Silent mode. TrueVibe never turns on Do Not Disturb itself and uses zero background battery.</string>
+    <string name="policy_dialog_open_settings">Open Settings</string>
+    <string name="policy_dialog_cancel">Cancel</string>
+
     <string name="mute_media_title">Also mute media volume</string>
-    <string name="mute_media_summary">Set media to 0% on Vibrate and restore on Ring</string>
+    <string name="mute_media_summary">Set media to 0% when muted and restore on Ring</string>
 
     <string name="hide_icon_title">Hide app icon from launcher</string>
     <string name="hide_icon_summary">Long-press the Quick Settings tile for settings. Android may still show an App Info placeholder on Pixel Launcher.</string>

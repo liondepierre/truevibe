@@ -18,14 +18,33 @@ class RingerMathTest {
     }
 
     @Test
-    fun silentTargetsVibrate() {
-        assertEquals(RingerMath.MODE_VIBRATE, RingerMath.nextMode(RingerMath.MODE_SILENT))
+    fun silentTargetsVibrateWhenTwoWay() {
+        assertEquals(
+            RingerMath.MODE_VIBRATE,
+            RingerMath.nextMode(RingerMath.MODE_SILENT, includeSilent = false)
+        )
+    }
+
+    @Test
+    fun threeWayCycleRotatesRingVibrateSilentRing() {
+        assertEquals(
+            RingerMath.MODE_VIBRATE,
+            RingerMath.nextMode(RingerMath.MODE_NORMAL, includeSilent = true)
+        )
+        assertEquals(
+            RingerMath.MODE_SILENT,
+            RingerMath.nextMode(RingerMath.MODE_VIBRATE, includeSilent = true)
+        )
+        assertEquals(
+            RingerMath.MODE_NORMAL,
+            RingerMath.nextMode(RingerMath.MODE_SILENT, includeSilent = true)
+        )
     }
 
     @Test
     fun unknownModeDefaultsToVibrate() {
-        assertEquals(RingerMath.MODE_VIBRATE, RingerMath.nextMode(-1))
-        assertEquals(RingerMath.MODE_VIBRATE, RingerMath.nextMode(99))
+        assertEquals(RingerMath.MODE_VIBRATE, RingerMath.nextMode(-1, includeSilent = false))
+        assertEquals(RingerMath.MODE_VIBRATE, RingerMath.nextMode(99, includeSilent = true))
     }
 
     @Test
@@ -37,6 +56,10 @@ class RingerMathTest {
         assertTrue(RingerMath.isSilent(RingerMath.MODE_SILENT))
         assertFalse(RingerMath.isSilent(RingerMath.MODE_VIBRATE))
         assertFalse(RingerMath.isSilent(RingerMath.MODE_NORMAL))
+
+        assertTrue(RingerMath.isMutedMode(RingerMath.MODE_VIBRATE))
+        assertTrue(RingerMath.isMutedMode(RingerMath.MODE_SILENT))
+        assertFalse(RingerMath.isMutedMode(RingerMath.MODE_NORMAL))
     }
 
     @Test

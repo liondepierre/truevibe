@@ -21,6 +21,7 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.updatePadding
 import com.google.android.material.card.MaterialCardView
 import com.google.android.material.color.MaterialColors
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.materialswitch.MaterialSwitch
 import com.google.android.material.snackbar.Snackbar
 
@@ -38,8 +39,11 @@ class SettingsActivity : AppCompatActivity() {
     private lateinit var masterToggleLabel: TextView
     private lateinit var masterToggleSubtitle: TextView
     private lateinit var masterSwitch: MaterialSwitch
+    private lateinit var includeSilentSwitch: MaterialSwitch
     private lateinit var muteMediaSwitch: MaterialSwitch
     private lateinit var hideIconSwitch: MaterialSwitch
+
+    private var awaitingPolicyGrant = false
 
     private val ringerModeReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
@@ -75,6 +79,13 @@ class SettingsActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        if (awaitingPolicyGrant) {
+            awaitingPolicyGrant = false
+            if (RingerController.hasPolicyAccess(this)) {
+                prefs.includeSilentMode = true
+                VibrateTileService.requestUpdate(this)
+            }
+        }
         refreshUi()
     }
 
@@ -93,6 +104,7 @@ class SettingsActivity : AppCompatActivity() {
         masterToggleLabel = findViewById(R.id.masterToggleLabel)
         masterToggleSubtitle = findViewById(R.id.masterToggleSubtitle)
         masterSwitch = findViewById(R.id.masterSwitch)
+        includeSilentSwitch = findViewById(R.id.includeSilentSwitch)
         muteMediaSwitch = findViewById(R.id.muteMediaSwitch)
         hideIconSwitch = findViewById(R.id.hideIconSwitch)
     }
@@ -120,7 +132,10 @@ class SettingsActivity : AppCompatActivity() {
 
     private fun setupListeners() {
         masterToggleCard.setOnClickListener {
-            val nextMode = RingerMath.nextMode(audioManager.ringerMode)
+            val nextMode = RingerMath.nextMode(
+                currentMode = audioManager.ringerMode,
+                includeSilent = RingerController.canCycleSilent(this)
+            )
             try {
                 RingerController.applyMode(this, nextMode)
                 VibrateTileService.requestUpdate(this)
@@ -129,6 +144,20 @@ class SettingsActivity : AppCompatActivity() {
                     .show()
             }
             refreshUi()
+        }
+
+        findViewById<View>(R.id.includeSilentRow).setOnClickListener {
+            if (prefs.includeSilentMode && RingerController.hasPolicyAccess(this)) {
+                prefs.includeSilentMode = false
+                VibrateTileService.requestUpdate(this)
+                refreshUi()
+            } else if (RingerController.hasPolicyAccess(this)) {
+                prefs.includeSilentMode = true
+                VibrateTileService.requestUpdate(this)
+                refreshUi()
+            } else {
+                showPolicyAccessDialog()
+            }
         }
 
         findViewById<View>(R.id.addTileRow).setOnClickListener {
@@ -159,12 +188,17 @@ class SettingsActivity : AppCompatActivity() {
         val mode = audioManager.ringerMode
         val isVibrate = RingerMath.isVibrate(mode)
         val isSilent = RingerMath.isSilent(mode)
+        val threeWayActive = RingerController.canCycleSilent(this)
+        val isHighlighted = if (threeWayActive) isVibrate || isSilent else isVibrate
 
-        masterSwitch.isChecked = isVibrate
+        masterSwitch.isChecked = isHighlighted
+        masterToggleLabel.setText(
+            if (threeWayActive) R.string.master_toggle_label_cycle else R.string.master_toggle_label
+        )
         masterToggleSubtitle.setText(
             when {
                 isVibrate -> R.string.status_vibrate
-                isSilent -> R.string.status_silent
+                isSilent -> if (threeWayActive) R.string.status_silent_active else R.string.status_silent
                 else -> R.string.status_ring
             }
         )
@@ -172,7 +206,7 @@ class SettingsActivity : AppCompatActivity() {
         masterToggleCard.setCardBackgroundColor(
             MaterialColors.getColor(
                 masterToggleCard,
-                if (isVibrate) {
+                if (isHighlighted) {
                     com.google.android.material.R.attr.colorPrimaryContainer
                 } else {
                     com.google.android.material.R.attr.colorSurfaceContainerHigh
@@ -181,7 +215,7 @@ class SettingsActivity : AppCompatActivity() {
         )
         val titleColor = MaterialColors.getColor(
             masterToggleLabel,
-            if (isVibrate) {
+            if (isHighlighted) {
                 com.google.android.material.R.attr.colorOnPrimaryContainer
             } else {
                 com.google.android.material.R.attr.colorOnSurface
@@ -189,7 +223,7 @@ class SettingsActivity : AppCompatActivity() {
         )
         val subtitleColor = MaterialColors.getColor(
             masterToggleSubtitle,
-            if (isVibrate) {
+            if (isHighlighted) {
                 com.google.android.material.R.attr.colorOnPrimaryContainer
             } else {
                 com.google.android.material.R.attr.colorOnSurfaceVariant
@@ -198,8 +232,25 @@ class SettingsActivity : AppCompatActivity() {
         masterToggleLabel.setTextColor(titleColor)
         masterToggleSubtitle.setTextColor(subtitleColor)
 
+        includeSilentSwitch.isChecked = threeWayActive
         muteMediaSwitch.isChecked = prefs.muteMediaWithVibrate
         hideIconSwitch.isChecked = isLauncherIconHidden()
+    }
+
+    private fun showPolicyAccessDialog() {
+        MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.policy_dialog_title)
+            .setMessage(R.string.policy_dialog_message)
+            .setNegativeButton(R.string.policy_dialog_cancel, null)
+            .setPositiveButton(R.string.policy_dialog_open_settings) { _, _ ->
+                awaitingPolicyGrant = true
+                startActivity(
+                    Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS).apply {
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    }
+                )
+            }
+            .show()
     }
 
     private fun openSoundSettings() {

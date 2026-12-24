@@ -1,5 +1,6 @@
 package com.local.truevibe
 
+import android.app.NotificationManager
 import android.content.Context
 import android.media.AudioManager
 
@@ -9,6 +10,15 @@ import android.media.AudioManager
  * context (visible Activity or ephemeral foreground service).
  */
 object RingerController {
+
+    fun hasPolicyAccess(context: Context): Boolean {
+        val nm = context.getSystemService(NotificationManager::class.java) ?: return false
+        return nm.isNotificationPolicyAccessGranted
+    }
+
+    fun canCycleSilent(context: Context): Boolean {
+        return VibePrefs(context).includeSilentMode && hasPolicyAccess(context)
+    }
 
     fun applyMode(context: Context, targetMode: Int) {
         val audioManager = context.getSystemService(AudioManager::class.java) ?: return
@@ -22,7 +32,7 @@ object RingerController {
         val currentMediaVolume = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC)
         val maxMediaVolume = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
 
-        if (RingerMath.isVibrate(targetMode) && !RingerMath.isVibrate(previousMode)) {
+        if (RingerMath.isMutedMode(targetMode) && !RingerMath.isMutedMode(previousMode)) {
             RingerMath.volumeToSaveBeforeMute(currentMediaVolume)?.let { toSave ->
                 prefs.savedMediaVolume = toSave
             }
