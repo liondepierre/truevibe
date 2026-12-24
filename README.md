@@ -18,8 +18,6 @@
 
 TrueVibe (`com.local.truevibe`) adds a stock-looking Quick Settings tile that toggles between **Vibrate ↔ Ring** by default — or optionally cycles **Ring → Vibrate → Do Not Disturb → Ring** — right in place without collapsing the shade. No Accessibility Service, no network access, no ongoing background services.
 
-> **Release note:** The latest published APK is v1.1.0, which predates the changes shown below. Its “Silent” step can enable Do Not Disturb on Pixel devices. Build the current source to try the updated interface and labels.
-
 ## Screenshots
 
 Settings screen (cropped, with the optional DND mode enabled):
@@ -67,7 +65,7 @@ The merged release manifest declares **no** network, location, vibration, access
 
 ## Install on Pixel
 
-1. Download the APK from the [latest release](https://github.com/liondepierre/truevibe/releases/latest) and install it. See the release note above for differences from the current source.
+1. Download the APK from the [latest release](https://github.com/liondepierre/truevibe/releases/latest) and install it.
 2. Open **TrueVibe** and tap **Add Quick Settings tile** to pin the tile.
 3. *(Optional)* Enable **Include Do Not Disturb** to cycle **Ring → Vibrate → Do Not Disturb → Ring** (grant **"Do Not Disturb access"** when prompted).
 4. *(Optional)* Enable **Also mute media volume** to drop media volume to `0%` when muted and restore it on Ring.
