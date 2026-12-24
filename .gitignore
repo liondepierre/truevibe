@@ -1,5 +1,6 @@
 *.iml
 .gradle
+/.kotlin
 /local.properties
 /.idea
 .DS_Store
@@ -12,5 +13,10 @@ app/build
 *.aab
 *.jks
 *.keystore
+*.p12
+*.pfx
+.env
+.env.*
+!.env.example
 keystore/
 keystore.properties

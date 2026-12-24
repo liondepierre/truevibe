@@ -1,5 +1,6 @@
 package com.local.truevibe
 
+import android.app.NotificationManager
 import android.app.StatusBarManager
 import android.content.BroadcastReceiver
 import android.content.ComponentName
@@ -18,27 +19,25 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.isVisible
 import androidx.core.view.updatePadding
-import com.google.android.material.card.MaterialCardView
-import com.google.android.material.color.MaterialColors
+import com.google.android.material.button.MaterialButtonToggleGroup
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.materialswitch.MaterialSwitch
 import com.google.android.material.snackbar.Snackbar
+import com.local.truevibe.RingerMath.SilentDisplay
 
 /**
- * Stock Pixel-style settings UI matching TrueDim, providing a pill toggle,
- * one-tap Quick Settings tile addition, Sound settings shortcut, and
- * optional launcher icon hiding.
+ * Stock Pixel-style settings UI: one-tap Ring / Vibrate / DND selection, Quick Settings
+ * tile addition, Sound settings shortcut, and optional launcher icon hiding.
  */
 class SettingsActivity : AppCompatActivity() {
 
-    private lateinit var audioManager: AudioManager
-    private lateinit var prefs: VibePrefs
+    private val prefs by lazy { VibePrefs(this) }
     private lateinit var rootScroll: View
-    private lateinit var masterToggleCard: MaterialCardView
-    private lateinit var masterToggleLabel: TextView
-    private lateinit var masterToggleSubtitle: TextView
-    private lateinit var masterSwitch: MaterialSwitch
+    private lateinit var ringerStatus: TextView
+    private lateinit var modeGroup: MaterialButtonToggleGroup
+    private lateinit var modeDnd: View
     private lateinit var includeSilentSwitch: MaterialSwitch
     private lateinit var muteMediaSwitch: MaterialSwitch
     private lateinit var hideIconSwitch: MaterialSwitch
@@ -46,10 +45,8 @@ class SettingsActivity : AppCompatActivity() {
     private var awaitingPolicyGrant = false
 
     private val ringerModeReceiver = object : BroadcastReceiver() {
-        override fun onReceive(context: Context?, intent: Intent?) {
-            if (intent?.action == AudioManager.RINGER_MODE_CHANGED_ACTION) {
-                refreshUi()
-            }
+        override fun onReceive(context: Context, intent: Intent) {
+            if (!isInitialStickyBroadcast) refreshRinger()
         }
     }
 
@@ -58,12 +55,9 @@ class SettingsActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_settings)
 
-        audioManager = getSystemService(AudioManager::class.java)
-        prefs = VibePrefs(this)
         bindViews()
         applyEdgeToEdgeInsets()
         setupListeners()
-        refreshUi()
     }
 
     override fun onStart() {
@@ -71,39 +65,34 @@ class SettingsActivity : AppCompatActivity() {
         ContextCompat.registerReceiver(
             this,
             ringerModeReceiver,
-            IntentFilter(AudioManager.RINGER_MODE_CHANGED_ACTION),
+            IntentFilter(AudioManager.RINGER_MODE_CHANGED_ACTION).apply {
+                addAction(NotificationManager.ACTION_INTERRUPTION_FILTER_CHANGED)
+            },
             ContextCompat.RECEIVER_NOT_EXPORTED
         )
-        refreshUi()
     }
 
     override fun onResume() {
         super.onResume()
         if (awaitingPolicyGrant) {
             awaitingPolicyGrant = false
-            if (RingerController.hasPolicyAccess(this)) {
-                prefs.includeSilentMode = true
-                VibrateTileService.requestUpdate(this)
-            }
+            if (RingerController.hasPolicyAccess(this)) prefs.includeSilentMode = true
         }
-        refreshUi()
+        refreshRinger()
+        muteMediaSwitch.isChecked = prefs.muteMediaWithVibrate
+        hideIconSwitch.isChecked = isLauncherIconHidden()
     }
 
     override fun onStop() {
-        try {
-            unregisterReceiver(ringerModeReceiver)
-        } catch (_: IllegalArgumentException) {
-            // Already unregistered.
-        }
+        unregisterReceiver(ringerModeReceiver)
         super.onStop()
     }
 
     private fun bindViews() {
         rootScroll = findViewById(R.id.rootScroll)
-        masterToggleCard = findViewById(R.id.masterToggleCard)
-        masterToggleLabel = findViewById(R.id.masterToggleLabel)
-        masterToggleSubtitle = findViewById(R.id.masterToggleSubtitle)
-        masterSwitch = findViewById(R.id.masterSwitch)
+        ringerStatus = findViewById(R.id.ringerStatus)
+        modeGroup = findViewById(R.id.ringerModeGroup)
+        modeDnd = findViewById(R.id.modeDnd)
         includeSilentSwitch = findViewById(R.id.includeSilentSwitch)
         muteMediaSwitch = findViewById(R.id.muteMediaSwitch)
         hideIconSwitch = findViewById(R.id.hideIconSwitch)
@@ -131,30 +120,16 @@ class SettingsActivity : AppCompatActivity() {
     }
 
     private fun setupListeners() {
-        masterToggleCard.setOnClickListener {
-            val nextMode = RingerMath.nextMode(
-                currentMode = audioManager.ringerMode,
-                includeSilent = RingerController.canCycleSilent(this)
-            )
-            try {
-                RingerController.applyMode(this, nextMode)
-                VibrateTileService.requestUpdate(this)
-            } catch (_: SecurityException) {
-                Snackbar.make(rootScroll, R.string.dnd_blocked_message, Snackbar.LENGTH_SHORT)
-                    .show()
-            }
-            refreshUi()
-        }
+        listOf(
+            R.id.modeRing to RingerMath.MODE_NORMAL,
+            R.id.modeVibrate to RingerMath.MODE_VIBRATE,
+            R.id.modeDnd to RingerMath.MODE_SILENT
+        ).forEach { (id, mode) -> findViewById<View>(id).setOnClickListener { selectMode(mode) } }
 
         findViewById<View>(R.id.includeSilentRow).setOnClickListener {
-            if (prefs.includeSilentMode && RingerController.hasPolicyAccess(this)) {
-                prefs.includeSilentMode = false
-                VibrateTileService.requestUpdate(this)
-                refreshUi()
-            } else if (RingerController.hasPolicyAccess(this)) {
-                prefs.includeSilentMode = true
-                VibrateTileService.requestUpdate(this)
-                refreshUi()
+            if (RingerController.hasPolicyAccess(this)) {
+                prefs.includeSilentMode = !RingerController.canCycleSilent(this)
+                refreshRinger()
             } else {
                 showPolicyAccessDialog()
             }
@@ -184,57 +159,44 @@ class SettingsActivity : AppCompatActivity() {
         }
     }
 
-    private fun refreshUi() {
-        val mode = audioManager.ringerMode
-        val isVibrate = RingerMath.isVibrate(mode)
-        val isSilent = RingerMath.isSilent(mode)
-        val threeWayActive = RingerController.canCycleSilent(this)
-        val isHighlighted = if (threeWayActive) isVibrate || isSilent else isVibrate
+    /** Shows the choice instantly; the system change runs in the background, in tap order. */
+    private fun selectMode(mode: Int) {
+        // An app-requested Silent always enables DND, so show that immediately.
+        showRinger(mode, if (RingerMath.isSilent(mode)) SilentDisplay.DND else null)
+        RingerController.request(this, mode) { applied ->
+            if (applied == null) {
+                Snackbar.make(rootScroll, R.string.dnd_blocked_message, Snackbar.LENGTH_SHORT).show()
+            }
+            refreshRinger()
+        }
+    }
 
-        masterSwitch.isChecked = isHighlighted
-        masterToggleLabel.setText(
-            if (threeWayActive) R.string.master_toggle_label_cycle else R.string.master_toggle_label
-        )
-        masterToggleSubtitle.setText(
-            when {
-                isVibrate -> R.string.status_vibrate
-                isSilent -> if (threeWayActive) R.string.status_silent_active else R.string.status_silent
-                else -> R.string.status_ring
+    private fun refreshRinger() = showRinger(RingerController.currentMode(this))
+
+    private fun showRinger(
+        mode: Int,
+        silent: SilentDisplay? = if (RingerMath.isSilent(mode)) RingerController.silentDisplay(this) else null
+    ) {
+        val threeWay = RingerController.canCycleSilent(this)
+        modeDnd.isVisible = threeWay
+        includeSilentSwitch.isChecked = threeWay
+
+        val checked = when {
+            RingerMath.isVibrate(mode) -> R.id.modeVibrate
+            silent == SilentDisplay.DND && threeWay -> R.id.modeDnd
+            silent == null -> R.id.modeRing
+            else -> View.NO_ID // True Silent or DND while the DND option is off: no button matches.
+        }
+        if (checked == View.NO_ID) modeGroup.clearChecked() else modeGroup.check(checked)
+
+        ringerStatus.setText(
+            when (silent) {
+                SilentDisplay.DND -> R.string.status_dnd
+                SilentDisplay.SILENT -> R.string.status_silent
+                SilentDisplay.UNKNOWN -> R.string.status_unknown
+                null -> if (RingerMath.isVibrate(mode)) R.string.status_vibrate else R.string.status_ring
             }
         )
-
-        masterToggleCard.setCardBackgroundColor(
-            MaterialColors.getColor(
-                masterToggleCard,
-                if (isHighlighted) {
-                    com.google.android.material.R.attr.colorPrimaryContainer
-                } else {
-                    com.google.android.material.R.attr.colorSurfaceContainerHigh
-                }
-            )
-        )
-        val titleColor = MaterialColors.getColor(
-            masterToggleLabel,
-            if (isHighlighted) {
-                com.google.android.material.R.attr.colorOnPrimaryContainer
-            } else {
-                com.google.android.material.R.attr.colorOnSurface
-            }
-        )
-        val subtitleColor = MaterialColors.getColor(
-            masterToggleSubtitle,
-            if (isHighlighted) {
-                com.google.android.material.R.attr.colorOnPrimaryContainer
-            } else {
-                com.google.android.material.R.attr.colorOnSurfaceVariant
-            }
-        )
-        masterToggleLabel.setTextColor(titleColor)
-        masterToggleSubtitle.setTextColor(subtitleColor)
-
-        includeSilentSwitch.isChecked = threeWayActive
-        muteMediaSwitch.isChecked = prefs.muteMediaWithVibrate
-        hideIconSwitch.isChecked = isLauncherIconHidden()
     }
 
     private fun showPolicyAccessDialog() {
