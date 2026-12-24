@@ -2,32 +2,27 @@ package com.local.truevibe
 
 import android.content.Context
 import android.content.SharedPreferences
+import androidx.core.content.edit
 
 /**
- * Lightweight device-protected SharedPreferences wrapper used only for the optional
- * "Also mute media volume" setting and temporarily remembering the pre-mute volume.
+ * Device-protected settings (readable before first unlock, so the tile works after reboot).
+ * The underlying SharedPreferences is resolved once per process.
  */
 class VibePrefs(context: Context) {
 
-    private val prefs: SharedPreferences = resolvePrefs(context.applicationContext)
+    private val prefs: SharedPreferences = resolve(context)
 
     var muteMediaWithVibrate: Boolean
         get() = prefs.getBoolean(KEY_MUTE_MEDIA_WITH_VIBRATE, false)
-        set(value) {
-            prefs.edit().putBoolean(KEY_MUTE_MEDIA_WITH_VIBRATE, value).apply()
-        }
+        set(value) = prefs.edit { putBoolean(KEY_MUTE_MEDIA_WITH_VIBRATE, value) }
 
     var includeSilentMode: Boolean
         get() = prefs.getBoolean(KEY_INCLUDE_SILENT_MODE, false)
-        set(value) {
-            prefs.edit().putBoolean(KEY_INCLUDE_SILENT_MODE, value).apply()
-        }
+        set(value) = prefs.edit { putBoolean(KEY_INCLUDE_SILENT_MODE, value) }
 
     var savedMediaVolume: Int
         get() = prefs.getInt(KEY_SAVED_MEDIA_VOLUME, RingerMath.NO_SAVED_VOLUME)
-        set(value) {
-            prefs.edit().putInt(KEY_SAVED_MEDIA_VOLUME, value).apply()
-        }
+        set(value) = prefs.edit { putInt(KEY_SAVED_MEDIA_VOLUME, value) }
 
     fun clearSavedMediaVolume() {
         savedMediaVolume = RingerMath.NO_SAVED_VOLUME
@@ -39,17 +34,13 @@ class VibePrefs(context: Context) {
         private const val KEY_INCLUDE_SILENT_MODE = "include_silent_mode"
         private const val KEY_SAVED_MEDIA_VOLUME = "saved_media_volume"
 
-        private fun resolvePrefs(appContext: Context): SharedPreferences {
-            val storageContext = try {
-                appContext.createDeviceProtectedStorageContext() ?: appContext
-            } catch (_: Throwable) {
-                appContext
-            }
-            return try {
-                storageContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            } catch (_: Throwable) {
-                appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            }
+        @Volatile
+        private var cached: SharedPreferences? = null
+
+        private fun resolve(context: Context): SharedPreferences = cached ?: synchronized(this) {
+            cached ?: context.applicationContext.createDeviceProtectedStorageContext()
+                .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .also { cached = it }
         }
     }
 }

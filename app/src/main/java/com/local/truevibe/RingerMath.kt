@@ -1,10 +1,14 @@
 package com.local.truevibe
 
+import android.app.NotificationManager
+
 /**
  * Pure Kotlin helper for ringer-mode toggling and optional media-volume muting/restoring.
  * Constants match Android's AudioManager.RINGER_MODE_* integers.
  */
 object RingerMath {
+    enum class SilentDisplay { SILENT, DND, UNKNOWN }
+
     const val MODE_SILENT = 0
     const val MODE_VIBRATE = 1
     const val MODE_NORMAL = 2
@@ -36,6 +40,14 @@ object RingerMath {
     fun isVibrate(mode: Int): Boolean = mode == MODE_VIBRATE
 
     fun isSilent(mode: Int): Boolean = mode == MODE_SILENT
+
+    fun silentDisplay(interruptionFilter: Int): SilentDisplay = when (interruptionFilter) {
+        NotificationManager.INTERRUPTION_FILTER_ALL -> SilentDisplay.SILENT
+        NotificationManager.INTERRUPTION_FILTER_PRIORITY,
+        NotificationManager.INTERRUPTION_FILTER_ALARMS,
+        NotificationManager.INTERRUPTION_FILTER_NONE -> SilentDisplay.DND
+        else -> SilentDisplay.UNKNOWN
+    }
 
     fun isMutedMode(mode: Int): Boolean = mode == MODE_VIBRATE || mode == MODE_SILENT
 

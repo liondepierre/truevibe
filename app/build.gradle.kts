@@ -19,8 +19,8 @@ android {
         applicationId = "com.local.truevibe"
         minSdk = 33
         targetSdk = 36
-        versionCode = 5
-        versionName = "1.1.0"
+        versionCode = 9
+        versionName = "1.1.2"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

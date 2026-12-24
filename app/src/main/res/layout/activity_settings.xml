@@ -38,14 +38,11 @@
             android:textAppearance="?attr/textAppearanceBodyMedium"
             android:textColor="?attr/colorOnSurfaceVariant" />
 
-        <!-- Master Pill Toggle Card -->
+        <!-- Ringer mode: one tap selects any mode -->
         <com.google.android.material.card.MaterialCardView
-            android:id="@+id/masterToggleCard"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginBottom="16dp"
-            android:clickable="true"
-            android:focusable="true"
             app:cardBackgroundColor="?attr/colorSurfaceContainerHigh"
             app:cardCornerRadius="28dp"
             app:cardElevation="0dp"
@@ -54,43 +51,76 @@
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:gravity="center_vertical"
-                android:minHeight="84dp"
-                android:orientation="horizontal"
-                android:paddingHorizontal="24dp"
+                android:orientation="vertical"
+                android:paddingHorizontal="20dp"
                 android:paddingVertical="16dp">
 
-                <LinearLayout
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:orientation="vertical"
-                    android:paddingEnd="16dp">
-
-                    <TextView
-                        android:id="@+id/masterToggleLabel"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="@string/master_toggle_label"
-                        android:textAppearance="?attr/textAppearanceTitleMedium"
-                        android:textColor="?attr/colorOnSurface" />
-
-                    <TextView
-                        android:id="@+id/masterToggleSubtitle"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="2dp"
-                        android:textAppearance="?attr/textAppearanceBodySmall"
-                        android:textColor="?attr/colorOnSurfaceVariant"
-                        tools:text="Off • Normal ring" />
-                </LinearLayout>
-
-                <com.google.android.material.materialswitch.MaterialSwitch
-                    android:id="@+id/masterSwitch"
+                <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:clickable="false"
-                    android:focusable="false" />
+                    android:layout_marginHorizontal="4dp"
+                    android:text="@string/ringer_mode_title"
+                    android:textAppearance="?attr/textAppearanceTitleMedium"
+                    android:textColor="?attr/colorOnSurface" />
+
+                <TextView
+                    android:id="@+id/ringerStatus"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginHorizontal="4dp"
+                    android:layout_marginTop="2dp"
+                    android:layout_marginBottom="12dp"
+                    android:textAppearance="?attr/textAppearanceBodySmall"
+                    android:textColor="?attr/colorOnSurfaceVariant"
+                    tools:text="Normal ring" />
+
+                <com.google.android.material.button.MaterialButtonToggleGroup
+                    android:id="@+id/ringerModeGroup"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    app:selectionRequired="true"
+                    app:singleSelection="true">
+
+                    <Button
+                        android:id="@+id/modeRing"
+                        style="?attr/materialButtonOutlinedStyle"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:paddingHorizontal="8dp"
+                        android:maxLines="1"
+                        app:iconGravity="textStart"
+                        app:iconPadding="6dp"
+                        android:text="@string/tile_label_ring"
+                        app:icon="@drawable/ic_ring_tile" />
+
+                    <Button
+                        android:id="@+id/modeVibrate"
+                        style="?attr/materialButtonOutlinedStyle"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:paddingHorizontal="8dp"
+                        android:maxLines="1"
+                        app:iconGravity="textStart"
+                        app:iconPadding="6dp"
+                        android:text="@string/tile_label_vibrate"
+                        app:icon="@drawable/ic_vibrate_tile" />
+
+                    <Button
+                        android:id="@+id/modeDnd"
+                        style="?attr/materialButtonOutlinedStyle"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:paddingHorizontal="8dp"
+                        android:maxLines="1"
+                        app:iconGravity="textStart"
+                        app:iconPadding="6dp"
+                        android:contentDescription="@string/tile_label_dnd"
+                        android:text="@string/mode_dnd_short"
+                        app:icon="@drawable/ic_dnd_tile" />
+                </com.google.android.material.button.MaterialButtonToggleGroup>
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
 

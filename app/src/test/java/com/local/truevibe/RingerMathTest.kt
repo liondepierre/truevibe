@@ -1,11 +1,27 @@
 package com.local.truevibe
 
+import android.app.NotificationManager
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class RingerMathTest {
+
+    @Test
+    fun silentDisplayDistinguishesDndFromTrueSilentAndUnknown() {
+        assertEquals(RingerMath.SilentDisplay.SILENT,
+            RingerMath.silentDisplay(NotificationManager.INTERRUPTION_FILTER_ALL))
+        for (filter in listOf(
+            NotificationManager.INTERRUPTION_FILTER_PRIORITY,
+            NotificationManager.INTERRUPTION_FILTER_ALARMS,
+            NotificationManager.INTERRUPTION_FILTER_NONE
+        )) {
+            assertEquals(RingerMath.SilentDisplay.DND, RingerMath.silentDisplay(filter))
+        }
+        assertEquals(RingerMath.SilentDisplay.UNKNOWN,
+            RingerMath.silentDisplay(NotificationManager.INTERRUPTION_FILTER_UNKNOWN))
+    }
 
     @Test
     fun normalTogglesToVibrate() {
