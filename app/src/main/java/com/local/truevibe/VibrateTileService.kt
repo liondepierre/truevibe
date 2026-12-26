@@ -33,7 +33,10 @@ class VibrateTileService : TileService() {
 
     private var shown: Look? = null
     private val handler = Handler(Looper.getMainLooper())
-    private val resync = Runnable { render(RingerController.currentMode(this)) }
+    private val resync = Runnable {
+        val (mode, silent) = RingerController.displayState(this)
+        render(mode, silent)
+    }
 
     private val stateReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
@@ -86,10 +89,7 @@ class VibrateTileService : TileService() {
         handler.postDelayed(resync, RESYNC_DELAY_MS)
     }
 
-    private fun render(
-        mode: Int,
-        silent: SilentDisplay? = if (RingerMath.isSilent(mode)) RingerController.silentDisplay(this) else null
-    ) {
+    private fun render(mode: Int, silent: SilentDisplay?) {
         val tile = qsTile ?: return
         val vibrate = RingerMath.isVibrate(mode)
         val look = if (!RingerController.canCycleSilent(this)) {

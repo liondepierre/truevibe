@@ -171,12 +171,12 @@ class SettingsActivity : AppCompatActivity() {
         }
     }
 
-    private fun refreshRinger() = showRinger(RingerController.currentMode(this))
+    private fun refreshRinger() {
+        val (mode, silent) = RingerController.displayState(this)
+        showRinger(mode, silent)
+    }
 
-    private fun showRinger(
-        mode: Int,
-        silent: SilentDisplay? = if (RingerMath.isSilent(mode)) RingerController.silentDisplay(this) else null
-    ) {
+    private fun showRinger(mode: Int, silent: SilentDisplay?) {
         val threeWay = RingerController.canCycleSilent(this)
         modeDnd.isVisible = threeWay
         includeSilentSwitch.isChecked = threeWay
