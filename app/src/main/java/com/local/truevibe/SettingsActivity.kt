@@ -33,7 +33,12 @@ import com.local.truevibe.RingerMath.SilentDisplay
  */
 class SettingsActivity : AppCompatActivity() {
 
-    private val prefs by lazy { VibePrefs(this) }
+    private val prefs by lazy { RingerController.prefs(this) }
+    private val statusBarManager by lazy { getSystemService(StatusBarManager::class.java) }
+    private val tileComponent by lazy { ComponentName(this, VibrateTileService::class.java) }
+    private val tileIcon by lazy { Icon.createWithResource(this, R.drawable.ic_vibrate_tile) }
+    private val tileLabel by lazy { getString(R.string.tile_label) }
+    private val launcherAlias by lazy { ComponentName(this, "$packageName.LauncherAlias") }
     private lateinit var rootScroll: View
     private lateinit var ringerStatus: TextView
     private lateinit var modeGroup: MaterialButtonToggleGroup
@@ -43,6 +48,10 @@ class SettingsActivity : AppCompatActivity() {
     private lateinit var hideIconSwitch: MaterialSwitch
 
     private var awaitingPolicyGrant = false
+    private var receiverRegistered = false
+    private var lastThreeWay: Boolean? = null
+    private var lastCheckedId: Int = Int.MIN_VALUE
+    private var lastStatusRes: Int = 0
 
     private val ringerModeReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
@@ -62,14 +71,15 @@ class SettingsActivity : AppCompatActivity() {
 
     override fun onStart() {
         super.onStart()
-        ContextCompat.registerReceiver(
-            this,
-            ringerModeReceiver,
-            IntentFilter(AudioManager.RINGER_MODE_CHANGED_ACTION).apply {
-                addAction(NotificationManager.ACTION_INTERRUPTION_FILTER_CHANGED)
-            },
-            ContextCompat.RECEIVER_NOT_EXPORTED
-        )
+        if (!receiverRegistered) {
+            ContextCompat.registerReceiver(
+                this,
+                ringerModeReceiver,
+                STATE_FILTER,
+                ContextCompat.RECEIVER_NOT_EXPORTED
+            )
+            receiverRegistered = true
+        }
     }
 
     override fun onResume() {
@@ -79,12 +89,17 @@ class SettingsActivity : AppCompatActivity() {
             if (RingerController.hasPolicyAccess(this)) prefs.includeSilentMode = true
         }
         refreshRinger()
-        muteMediaSwitch.isChecked = prefs.muteMediaWithVibrate
-        hideIconSwitch.isChecked = isLauncherIconHidden()
+        val muteMedia = prefs.muteMediaWithVibrate
+        if (muteMediaSwitch.isChecked != muteMedia) muteMediaSwitch.isChecked = muteMedia
+        val hidden = isLauncherIconHidden()
+        if (hideIconSwitch.isChecked != hidden) hideIconSwitch.isChecked = hidden
     }
 
     override fun onStop() {
-        unregisterReceiver(ringerModeReceiver)
+        if (receiverRegistered) {
+            receiverRegistered = false
+            unregisterReceiver(ringerModeReceiver)
+        }
         super.onStop()
     }
 
@@ -120,15 +135,13 @@ class SettingsActivity : AppCompatActivity() {
     }
 
     private fun setupListeners() {
-        listOf(
-            R.id.modeRing to RingerMath.MODE_NORMAL,
-            R.id.modeVibrate to RingerMath.MODE_VIBRATE,
-            R.id.modeDnd to RingerMath.MODE_SILENT
-        ).forEach { (id, mode) -> findViewById<View>(id).setOnClickListener { selectMode(mode) } }
+        findViewById<View>(R.id.modeRing).setOnClickListener { selectMode(RingerMath.MODE_NORMAL) }
+        findViewById<View>(R.id.modeVibrate).setOnClickListener { selectMode(RingerMath.MODE_VIBRATE) }
+        findViewById<View>(R.id.modeDnd).setOnClickListener { selectMode(RingerMath.MODE_SILENT) }
 
         findViewById<View>(R.id.includeSilentRow).setOnClickListener {
             if (RingerController.hasPolicyAccess(this)) {
-                prefs.includeSilentMode = !RingerController.canCycleSilent(this)
+                prefs.includeSilentMode = !prefs.includeSilentMode
                 refreshRinger()
             } else {
                 showPolicyAccessDialog()
@@ -172,14 +185,18 @@ class SettingsActivity : AppCompatActivity() {
     }
 
     private fun refreshRinger() {
-        val (mode, silent) = RingerController.displayState(this)
-        showRinger(mode, silent)
+        RingerController.withDisplayState(this) { mode, silent ->
+            showRinger(mode, silent)
+        }
     }
 
     private fun showRinger(mode: Int, silent: SilentDisplay?) {
         val threeWay = RingerController.canCycleSilent(this)
-        modeDnd.isVisible = threeWay
-        includeSilentSwitch.isChecked = threeWay
+        if (lastThreeWay != threeWay) {
+            lastThreeWay = threeWay
+            modeDnd.isVisible = threeWay
+            includeSilentSwitch.isChecked = threeWay
+        }
 
         val checked = when {
             RingerMath.isVibrate(mode) -> R.id.modeVibrate
@@ -187,16 +204,21 @@ class SettingsActivity : AppCompatActivity() {
             silent == null -> R.id.modeRing
             else -> View.NO_ID // True Silent or DND while the DND option is off: no button matches.
         }
-        if (checked == View.NO_ID) modeGroup.clearChecked() else modeGroup.check(checked)
+        if (lastCheckedId != checked) {
+            lastCheckedId = checked
+            if (checked == View.NO_ID) modeGroup.clearChecked() else modeGroup.check(checked)
+        }
 
-        ringerStatus.setText(
-            when (silent) {
-                SilentDisplay.DND -> R.string.status_dnd
-                SilentDisplay.SILENT -> R.string.status_silent
-                SilentDisplay.UNKNOWN -> R.string.status_unknown
-                null -> if (RingerMath.isVibrate(mode)) R.string.status_vibrate else R.string.status_ring
-            }
-        )
+        val statusRes = when (silent) {
+            SilentDisplay.DND -> R.string.status_dnd
+            SilentDisplay.SILENT -> R.string.status_silent
+            SilentDisplay.UNKNOWN -> R.string.status_unknown
+            null -> if (RingerMath.isVibrate(mode)) R.string.status_vibrate else R.string.status_ring
+        }
+        if (lastStatusRes != statusRes) {
+            lastStatusRes = statusRes
+            ringerStatus.setText(statusRes)
+        }
     }
 
     private fun showPolicyAccessDialog() {
@@ -223,14 +245,11 @@ class SettingsActivity : AppCompatActivity() {
     }
 
     private fun requestAddQuickSettingsTile() {
-        val statusBarManager = getSystemService(StatusBarManager::class.java) ?: return
-        val componentName = ComponentName(this, VibrateTileService::class.java)
-        val icon = Icon.createWithResource(this, R.drawable.ic_vibrate_tile)
-
-        statusBarManager.requestAddTileService(
-            componentName,
-            getString(R.string.tile_label),
-            icon,
+        val manager = statusBarManager ?: return
+        manager.requestAddTileService(
+            tileComponent,
+            tileLabel,
+            tileIcon,
             mainExecutor
         ) { resultCode ->
             val messageRes = when (resultCode) {
@@ -244,12 +263,8 @@ class SettingsActivity : AppCompatActivity() {
         }
     }
 
-    private fun launcherAliasComponent(): ComponentName {
-        return ComponentName(this, "$packageName.LauncherAlias")
-    }
-
     private fun isLauncherIconHidden(): Boolean {
-        val state = packageManager.getComponentEnabledSetting(launcherAliasComponent())
+        val state = packageManager.getComponentEnabledSetting(launcherAlias)
         return state == PackageManager.COMPONENT_ENABLED_STATE_DISABLED
     }
 
@@ -260,9 +275,15 @@ class SettingsActivity : AppCompatActivity() {
             PackageManager.COMPONENT_ENABLED_STATE_ENABLED
         }
         packageManager.setComponentEnabledSetting(
-            launcherAliasComponent(),
+            launcherAlias,
             newState,
             PackageManager.DONT_KILL_APP
         )
+    }
+
+    private companion object {
+        val STATE_FILTER = IntentFilter(AudioManager.RINGER_MODE_CHANGED_ACTION).apply {
+            addAction(NotificationManager.ACTION_INTERRUPTION_FILTER_CHANGED)
+        }
     }
 }

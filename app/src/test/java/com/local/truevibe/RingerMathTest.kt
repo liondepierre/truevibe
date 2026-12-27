@@ -97,4 +97,23 @@ class RingerMathTest {
         assertEquals(null, RingerMath.volumeToRestore(currentVolume = 0, savedVolume = -1, maxVolume = 25))
         assertEquals(null, RingerMath.volumeToRestore(currentVolume = 0, savedVolume = 0, maxVolume = 25))
     }
+
+    @Test
+    fun shouldApplyModeSkipsRedundantWritesExceptSilentWithoutDnd() {
+        assertFalse(RingerMath.shouldApplyMode(RingerMath.MODE_NORMAL, RingerMath.MODE_NORMAL, NotificationManager.INTERRUPTION_FILTER_ALL))
+        assertFalse(RingerMath.shouldApplyMode(RingerMath.MODE_VIBRATE, RingerMath.MODE_VIBRATE, NotificationManager.INTERRUPTION_FILTER_ALL))
+        assertFalse(RingerMath.shouldApplyMode(RingerMath.MODE_SILENT, RingerMath.MODE_SILENT, NotificationManager.INTERRUPTION_FILTER_PRIORITY))
+        assertTrue(RingerMath.shouldApplyMode(RingerMath.MODE_SILENT, RingerMath.MODE_SILENT, NotificationManager.INTERRUPTION_FILTER_ALL))
+        assertTrue(RingerMath.shouldApplyMode(RingerMath.MODE_VIBRATE, RingerMath.MODE_SILENT, NotificationManager.INTERRUPTION_FILTER_ALL))
+        assertTrue(RingerMath.shouldApplyMode(RingerMath.MODE_NORMAL, RingerMath.MODE_VIBRATE, NotificationManager.INTERRUPTION_FILTER_ALL))
+    }
+
+    @Test
+    fun shouldMaskSilentAsDndOnlyWithinSettleWindowForFilterAll() {
+        assertTrue(RingerMath.shouldMaskSilentAsDnd(NotificationManager.INTERRUPTION_FILTER_ALL, 0L, 1_000L))
+        assertTrue(RingerMath.shouldMaskSilentAsDnd(NotificationManager.INTERRUPTION_FILTER_ALL, 999L, 1_000L))
+        assertFalse(RingerMath.shouldMaskSilentAsDnd(NotificationManager.INTERRUPTION_FILTER_ALL, 1_000L, 1_000L))
+        assertFalse(RingerMath.shouldMaskSilentAsDnd(NotificationManager.INTERRUPTION_FILTER_ALL, -1L, 1_000L))
+        assertFalse(RingerMath.shouldMaskSilentAsDnd(NotificationManager.INTERRUPTION_FILTER_PRIORITY, 100L, 1_000L))
+    }
 }

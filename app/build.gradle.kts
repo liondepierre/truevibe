@@ -19,8 +19,8 @@ android {
         applicationId = "com.local.truevibe"
         minSdk = 33
         targetSdk = 36
-        versionCode = 10
-        versionName = "1.1.3"
+        versionCode = 11
+        versionName = "1.1.4"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -56,13 +56,22 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
+    androidResources {
+        localeFilters += "en"
+    }
+
     packaging {
         resources {
             excludes += setOf(
                 "/META-INF/{AL2.0,LGPL2.1}",
                 "META-INF/*.version",
                 "META-INF/CHANGES",
-                "META-INF/README.md"
+                "META-INF/README.md",
+                "META-INF/version-control-info.textproto",
+                "kotlin/*.kotlin_builtins",
+                "kotlin/**/*.kotlin_builtins",
+                "kotlin-tooling-metadata.json",
+                "DebugProbesKt.bin"
             )
         }
     }
