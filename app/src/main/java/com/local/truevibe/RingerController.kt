@@ -1,93 +1,305 @@
 package com.local.truevibe
 
 import android.app.NotificationManager
+import android.app.Service
 import android.content.Context
 import android.media.AudioManager
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import java.util.concurrent.Executors
-import java.util.concurrent.atomic.AtomicInteger
-import java.util.concurrent.atomic.AtomicReference
 
 /**
  * Single entry point for reading and changing the ringer, shared by the tile,
  * the settings screen and [RingerToggleService].
+ *
+ * All ringer writes run serialized on one background daemon thread and coalesce
+ * rapid taps down to the latest requested target mode.
  */
 object RingerController {
 
-    private val Context.audio get() = getSystemService(AudioManager::class.java)
-    private val Context.notifications get() = getSystemService(NotificationManager::class.java)
+    private const val NONE = -1
+    private const val DND_SETTLE_WINDOW_MS = 1_000L
+    private const val FALLBACK_MAX_WAIT_MS = 1_500L
 
-    // System calls (especially DND changes) can take 100+ ms, so they run off the main thread,
-    // one at a time, in tap order.
-    private val worker by lazy { Executors.newSingleThreadExecutor() }
-    private val main = Handler(Looper.getMainLooper())
+    private val worker = Executors.newSingleThreadExecutor { runnable ->
+        Thread(runnable, "truevibe-ringer").apply {
+            isDaemon = true
+            priority = Thread.NORM_PRIORITY
+        }
+    }
 
-    // Last requested mode not yet applied (with a unique token), so rapid taps continue from
-    // what the user sees and an older request never clears a newer one with the same mode.
-    private val nextRequestId = AtomicInteger()
-    private val pending = AtomicReference<Pair<Int, Int>?>(null)
+    val mainHandler = Handler(Looper.getMainLooper())
 
-    fun currentMode(context: Context): Int =
-        pending.get()?.second ?: context.audio.ringerMode
+    @Volatile private var cachedAppContext: Context? = null
+    @Volatile private var cachedAudio: AudioManager? = null
+    @Volatile private var cachedNotifications: NotificationManager? = null
+    @Volatile private var cachedPrefs: VibePrefs? = null
+
+    private val lock = Any()
+    private var nextRequestId = 0
+    private var pendingTarget = NONE
+    private var pendingFallback = false
+    private var fallbackStartedAtMs = 0L
+    private var lastDndRequestAtMs = 0L
+    private var workerRunning = false
+    private var lastCallback: ((Boolean?) -> Unit)? = null
+
+    private fun appContext(context: Context): Context =
+        cachedAppContext ?: context.applicationContext.also { cachedAppContext = it }
+
+    fun audioManager(context: Context): AudioManager =
+        cachedAudio ?: appContext(context).getSystemService(AudioManager::class.java).also {
+            cachedAudio = it
+        }
+
+    fun notificationManager(context: Context): NotificationManager =
+        cachedNotifications ?: appContext(context).getSystemService(NotificationManager::class.java).also {
+            cachedNotifications = it
+        }
+
+    fun prefs(context: Context): VibePrefs =
+        cachedPrefs ?: VibePrefs(appContext(context)).also { cachedPrefs = it }
+
+    private fun activePendingTargetLocked(nowMs: Long): Int {
+        if (pendingFallback && (nowMs - fallbackStartedAtMs) >= FALLBACK_MAX_WAIT_MS) {
+            pendingFallback = false
+            pendingTarget = NONE
+            lastCallback = null
+        }
+        return pendingTarget
+    }
+
+    fun currentMode(context: Context): Int {
+        val pending = synchronized(lock) { activePendingTargetLocked(SystemClock.elapsedRealtime()) }
+        return if (pending != NONE) pending else audioManager(context).ringerMode
+    }
 
     /**
-     * Returns the mode and Silent/DND display state from one snapshot. An app-requested
-     * Silent enables DND, so report DND while pending to avoid flickering via Silent.
+     * Reads the display mode and Silent/DND state with zero heap allocation.
+     * An app-requested Silent enables DND, so report DND while pending, while a fallback
+     * handoff is in flight, or during the brief OS filter settle window.
      */
-    fun displayState(context: Context): Pair<Int, RingerMath.SilentDisplay?> {
-        val requested = pending.get()?.second
-        if (requested != null) {
-            return requested to if (RingerMath.isSilent(requested)) RingerMath.SilentDisplay.DND else null
+    inline fun withDisplayState(
+        context: Context,
+        block: (mode: Int, silent: RingerMath.SilentDisplay?) -> Unit
+    ) {
+        val snapshot = readDisplayState(context)
+        val mode = snapshot shr 3
+        val silent = when (snapshot and 0x7) {
+            SILENT_DND -> RingerMath.SilentDisplay.DND
+            SILENT_TRUE -> RingerMath.SilentDisplay.SILENT
+            SILENT_UNKNOWN -> RingerMath.SilentDisplay.UNKNOWN
+            else -> null
         }
-        val mode = context.audio.ringerMode
-        return mode to if (RingerMath.isSilent(mode)) {
-            RingerMath.silentDisplay(context.notifications.currentInterruptionFilter)
+        block(mode, silent)
+    }
+
+    @PublishedApi
+    internal const val SILENT_NONE = 0
+    @PublishedApi
+    internal const val SILENT_DND = 1
+    @PublishedApi
+    internal const val SILENT_TRUE = 2
+    @PublishedApi
+    internal const val SILENT_UNKNOWN = 3
+
+    @PublishedApi
+    internal fun readDisplayState(context: Context): Int {
+        val now = SystemClock.elapsedRealtime()
+        val pending: Int
+        val lastDndAt: Long
+        synchronized(lock) {
+            pending = activePendingTargetLocked(now)
+            lastDndAt = lastDndRequestAtMs
+        }
+        if (pending != NONE) {
+            val silentCode = if (RingerMath.isSilent(pending)) SILENT_DND else SILENT_NONE
+            return (pending shl 3) or silentCode
+        }
+        val mode = audioManager(context).ringerMode
+        if (!RingerMath.isSilent(mode)) {
+            if (lastDndAt != 0L) {
+                synchronized(lock) {
+                    if (pendingTarget == NONE && lastDndRequestAtMs == lastDndAt) {
+                        lastDndRequestAtMs = 0L
+                    }
+                }
+            }
+            return (mode shl 3) or SILENT_NONE
+        }
+        val filter = notificationManager(context).currentInterruptionFilter
+        val elapsedSinceDnd = if (lastDndAt != 0L) now - lastDndAt else -1L
+        val silentCode = if (RingerMath.shouldMaskSilentAsDnd(filter, elapsedSinceDnd, DND_SETTLE_WINDOW_MS)) {
+            SILENT_DND
         } else {
-            null
+            if (lastDndAt != 0L) {
+                synchronized(lock) {
+                    if (pendingTarget == NONE && lastDndRequestAtMs == lastDndAt) {
+                        lastDndRequestAtMs = 0L
+                    }
+                }
+            }
+            when (RingerMath.silentDisplay(filter)) {
+                RingerMath.SilentDisplay.DND -> SILENT_DND
+                RingerMath.SilentDisplay.SILENT -> SILENT_TRUE
+                RingerMath.SilentDisplay.UNKNOWN -> SILENT_UNKNOWN
+            }
+        }
+        return (mode shl 3) or silentCode
+    }
+
+    /**
+     * Requests [targetMode] asynchronously. Rapid calls coalesce so only the latest target
+     * is applied to Android system services. [onDone] runs on the main thread for the latest
+     * request with true if applied, false if Android ignored it (Background Audio Hardening),
+     * or null if blocked by Do Not Disturb / SecurityException.
+     */
+    fun request(context: Context, targetMode: Int, onDone: (Boolean?) -> Unit) {
+        val app = appContext(context)
+        val shouldStart: Boolean
+        val now = SystemClock.elapsedRealtime()
+        synchronized(lock) {
+            ++nextRequestId
+            pendingTarget = targetMode
+            pendingFallback = false
+            lastCallback = onDone
+            lastDndRequestAtMs = if (RingerMath.isSilent(targetMode)) now else 0L
+            shouldStart = !workerRunning
+            if (shouldStart) workerRunning = true
+        }
+        if (shouldStart) {
+            worker.execute { drainLoop(app, isFallback = false) }
         }
     }
 
     /**
-     * Applies [targetMode] in the background. [onDone] runs on the main thread with
-     * true if applied, false if Android ignored it, or null if blocked by Do Not Disturb.
+     * Runs queued ringer updates from inside a foreground [RingerToggleService] on the
+     * shared [worker] thread, ensuring strict serialization and zero main-thread stalls.
+     * Calls [onFinished] on the worker thread once drained (safe for stopForeground/stopSelf).
      */
-    fun request(context: Context, targetMode: Int, onDone: (Boolean?) -> Unit) {
-        val app = context.applicationContext
-        val entry = nextRequestId.incrementAndGet() to targetMode
-        pending.set(entry)
-        worker.execute {
+    fun executeFallback(service: Service, fallbackTarget: Int, onFinished: () -> Unit) {
+        val app = appContext(service)
+        val shouldStart: Boolean
+        synchronized(lock) {
+            if (pendingTarget == NONE && fallbackTarget in RingerMath.MODE_SILENT..RingerMath.MODE_NORMAL) {
+                pendingTarget = fallbackTarget
+            }
+            if (RingerMath.isSilent(pendingTarget)) {
+                lastDndRequestAtMs = SystemClock.elapsedRealtime()
+            }
+            pendingFallback = false
+            shouldStart = !workerRunning
+            if (shouldStart) workerRunning = true
+        }
+        if (shouldStart) {
+            worker.execute {
+                try {
+                    drainLoop(app, isFallback = true)
+                } finally {
+                    onFinished()
+                }
+            }
+        } else {
+            // An already-running worker drain will apply the latest pendingTarget under this
+            // process's foreground elevation; finish once the worker becomes idle.
+            worker.execute { onFinished() }
+        }
+    }
+
+    /** Clears pending fallback state if Android refused to start [RingerToggleService]. */
+    fun cancelFallback() {
+        synchronized(lock) {
+            if (pendingFallback) {
+                pendingFallback = false
+                pendingTarget = NONE
+                lastCallback = null
+            }
+        }
+    }
+
+    private fun drainLoop(app: Context, isFallback: Boolean) {
+        while (true) {
+            val target: Int
+            val seq: Int
+            synchronized(lock) {
+                target = pendingTarget
+                seq = nextRequestId
+                if (target == NONE) {
+                    workerRunning = false
+                    return
+                }
+            }
             val result = try {
-                applyMode(app, targetMode)
+                applyMode(app, target)
             } catch (_: SecurityException) {
                 null
             }
-            pending.compareAndSet(entry, null)
-            main.post { onDone(result) }
+
+            val now = SystemClock.elapsedRealtime()
+            val callbackToInvoke: ((Boolean?) -> Unit)?
+            val exitNow: Boolean
+            synchronized(lock) {
+                if (nextRequestId != seq) {
+                    // A newer tap arrived while this Binder call was in flight; loop and apply
+                    // only the latest target (skipping superseded callbacks).
+                    callbackToInvoke = null
+                    exitNow = false
+                } else {
+                    callbackToInvoke = lastCallback
+                    lastCallback = null
+                    if (result == false && !isFallback) {
+                        // Keep pendingTarget locked across the RingerToggleService handoff
+                        // so no intermediate broadcast can clear or flash the tile.
+                        pendingFallback = true
+                        fallbackStartedAtMs = now
+                    } else {
+                        pendingTarget = NONE
+                        pendingFallback = false
+                        if (RingerMath.isSilent(target) && result == true) {
+                            lastDndRequestAtMs = now
+                        }
+                    }
+                    workerRunning = false
+                    exitNow = true
+                }
+            }
+            if (callbackToInvoke != null && (!isFallback || result == null)) {
+                mainHandler.post { callbackToInvoke(result) }
+            }
+            if (exitNow) return
         }
     }
 
     fun hasPolicyAccess(context: Context): Boolean =
-        context.notifications.isNotificationPolicyAccessGranted
+        notificationManager(context).isNotificationPolicyAccessGranted
 
     fun canCycleSilent(context: Context): Boolean =
-        VibePrefs(context).includeSilentMode && hasPolicyAccess(context)
+        prefs(context).includeSilentMode && hasPolicyAccess(context)
 
-    fun nextMode(context: Context): Int =
-        RingerMath.nextMode(currentMode(context), canCycleSilent(context))
+    fun nextMode(context: Context, includeSilent: Boolean = canCycleSilent(context)): Int =
+        RingerMath.nextMode(currentMode(context), includeSilent)
 
     /**
      * Sets [targetMode] and mutes/restores media if enabled. Returns false when Android
      * silently ignored the request (Background Audio Hardening), so nothing else changed.
-     * Idempotent: re-applying the current mode never changes media volume twice.
+     * Idempotent: skips redundant system writes and never changes media volume twice.
      */
     fun applyMode(context: Context, targetMode: Int): Boolean {
-        val audio = context.audio
+        val audio = audioManager(context)
+        val notifications = notificationManager(context)
         val previousMode = audio.ringerMode
-        audio.ringerMode = targetMode
-        if (audio.ringerMode != targetMode) return false
+        val preFilter = if (previousMode == RingerMath.MODE_SILENT || targetMode == RingerMath.MODE_SILENT) {
+            notifications.currentInterruptionFilter
+        } else {
+            NotificationManager.INTERRUPTION_FILTER_UNKNOWN
+        }
+        if (RingerMath.shouldApplyMode(previousMode, targetMode, preFilter)) {
+            audio.ringerMode = targetMode
+            if (audio.ringerMode != targetMode) return false
+        }
 
-        val prefs = VibePrefs(context)
+        val prefs = prefs(context)
         if (!prefs.muteMediaWithVibrate) return true
 
         val media = AudioManager.STREAM_MUSIC

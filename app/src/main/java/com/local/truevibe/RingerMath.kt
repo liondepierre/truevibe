@@ -52,6 +52,28 @@ object RingerMath {
     fun isMutedMode(mode: Int): Boolean = mode == MODE_VIBRATE || mode == MODE_SILENT
 
     /**
+     * Returns true when a system ringer write is actually needed. Skips redundant writes
+     * for the same mode, except when already in [MODE_SILENT] with DND off (FILTER_ALL).
+     */
+    fun shouldApplyMode(previousMode: Int, targetMode: Int, currentFilter: Int): Boolean {
+        if (previousMode != targetMode) return true
+        return targetMode == MODE_SILENT && currentFilter == NotificationManager.INTERRUPTION_FILTER_ALL
+    }
+
+    /**
+     * Returns true while an app-requested DND transition ([MODE_SILENT]) is still settling
+     * so an intermediate [NotificationManager.INTERRUPTION_FILTER_ALL] reading is masked as DND.
+     */
+    fun shouldMaskSilentAsDnd(
+        currentFilter: Int,
+        elapsedSinceDndRequestMs: Long,
+        settleWindowMs: Long
+    ): Boolean {
+        return currentFilter == NotificationManager.INTERRUPTION_FILTER_ALL &&
+            elapsedSinceDndRequestMs in 0 until settleWindowMs
+    }
+
+    /**
      * Returns the media volume index to store before muting, or null if already 0.
      */
     fun volumeToSaveBeforeMute(currentVolume: Int): Int? {
